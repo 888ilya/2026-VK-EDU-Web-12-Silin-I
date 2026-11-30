@@ -1,0 +1,12 @@
+{
+  "token_hmac_secret_key": "my_super_secret_token_key",
+  "api_key": "my_super_secret_api_key",
+  "allowed_origins": ["*"],
+  "namespaces": [
+    {
+      "name": "questions",
+      "allow_subscribe_for_client": true,
+      "allow_subscribe_for_anonymous": true
+    }
+  ]
+}

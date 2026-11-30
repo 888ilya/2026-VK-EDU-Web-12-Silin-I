@@ -11,17 +11,17 @@
                 {% else %}
                     <img src="{% static 'img/avatar.png' %}" class="rounded mb-2 object-fit-cover" alt="Avatar" width="60" height="60">
                 {% endif %}
-                <span class="badge bg-light text-dark border fs-6" id="question-rating-{{ question.id }}"
-                >
+                <span class="badge bg-light text-dark border fs-6" id="question-rating-{{ question.id }}">
+                    {{ question.rating }}
+                </span>
                 <div class="btn-group btn-group-sm mt-1">
-    <button type="button" class="btn btn-outline-success js-vote-btn"
-            data-target="question" data-id="{{ question.id }}" data-type="like"
-            {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>+</button>
-    <button type="button" class="btn btn-outline-danger js-vote-btn"
-            data-target="question" data-id="{{ question.id }}" data-type="dislike"
-            {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>-</button>
-</div>
-            </span>
+                    <button type="button" class="btn btn-outline-success js-vote-btn"
+                            data-target="question" data-id="{{ question.id }}" data-type="like"
+                            {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>+</button>
+                    <button type="button" class="btn btn-outline-danger js-vote-btn"
+                            data-target="question" data-id="{{ question.id }}" data-type="dislike"
+                            {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>-</button>
+                </div>
             </div>
             <div class="flex-grow-1">
                 <h4 class="card-title">{{ question.title }}</h4>
@@ -38,33 +38,162 @@
     <hr>
     <h4 class="mb-3">Ответы</h4>
 
+    <!-- Alert о новом ответе (показывается, если пользователь НЕ на 1-й странице) -->
+    <div id="new-answer-alert" class="alert alert-info d-none" role="alert">
+        Появился новый ответ! <a href="?page=1" class="alert-link">Перейти на первую страницу</a>
+    </div>
+
     <!-- Список ответов -->
-    {% for answer in page_obj %}
-        <div class="card mb-3" id="answer-{{ answer.id }}">
-            <div class="btn-group btn-group-sm mt-1">
-    <button type="button" class="btn btn-outline-success js-vote-btn"
-            data-target="answer" data-id="{{ answer.id }}" data-type="like"
-            {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>+</button>
-    <button type="button" class="btn btn-outline-danger js-vote-btn"
-            data-target="answer" data-id="{{ answer.id }}" data-type="dislike"
-            {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>-</button>
-</div>
-            <div class="card-body d-flex">
-                <div class="d-flex flex-column align-items-center me-3" style="min-width: 80px;">
-                    {% if answer.author.profile.avatar %}
-                        <img src="{{ answer.author.profile.avatar.url }}" class="rounded mb-2 object-fit-cover" alt="Avatar" width="60" height="60">
-                    {% else %}
-                        <img src="{% static 'img/avatar.png' %}" class="rounded mb-2 object-fit-cover" alt="Avatar" width="60" height="60">
-                    {% endif %}
-                    <span class="badge bg-light text-dark border fs-6" id="answer-rating-{{ answer.id }}">{{ answer.rating }}</span>
+    <div id="answers-list">
+        {% for answer in page_obj %}
+            <div class="card mb-3" id="answer-{{ answer.id }}">
+                <div class="card-body d-flex">
+                    <div class="d-flex flex-column align-items-center me-3" style="min-width: 80px;">
+                        {% if answer.author.profile.avatar %}
+                            <img src="{{ answer.author.profile.avatar.url }}" class="rounded mb-2 object-fit-cover" alt="Avatar" width="60" height="60">
+                        {% else %}
+                            <img src="{% static 'img/avatar.png' %}" class="rounded mb-2 object-fit-cover" alt="Avatar" width="60" height="60">
+                        {% endif %}
+                        <span class="badge bg-light text-dark border fs-6" id="answer-rating-{{ answer.id }}">
+                            {{ answer.rating }}
+                        </span>
+                        <div class="btn-group btn-group-sm mt-1">
+                            <button type="button" class="btn btn-outline-success js-vote-btn"
+                                    data-target="answer" data-id="{{ answer.id }}" data-type="like"
+                                    {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>+</button>
+                            <button type="button" class="btn btn-outline-danger js-vote-btn"
+                                    data-target="answer" data-id="{{ answer.id }}" data-type="dislike"
+                                    {% if not user.is_authenticated %}disabled title="Войдите, чтобы голосовать"{% endif %}>-</button>
+                        </div>
+                    </div>
+                    <div class="flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong>{{ answer.author.first_name|default:answer.author.username }}</strong>
+                            <small class="text-muted">{{ answer.created_at|date:"d.m.Y H:i" }}</small>
+                        </div>
+                        <p class="card-text">{{ answer.text }}</p>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input js-correct-checkbox"
+                                   type="checkbox"
+                                   id="correctAnswer-{{ answer.id }}"
+                                   data-question-id="{{ question.id }}"
+                                   data-answer-id="{{ answer.id }}"
+                                   {% if answer.is_correct %}checked{% endif %}
+                                   {% if user != question.author %}disabled title="Только автор вопроса может отметить правильный ответ"{% endif %}>
+                            <label class="form-check-label" for="correctAnswer-{{ answer.id }}">
+                                Правильный ответ
+                            </label>
+                        </div>
+                    </div>
                 </div>
-                <div class="flex-grow-1">
-                    <p class="card-text">{{ answer.text }}</p>
-                    <div class="form-check mt-2">
-                        <input class="form-check-input js-correct-checkbox"
-                               type="checkbox"
-                               id="correctAnswer-{{ answer.id }}"
-                               data-question-id="{{ question.id }}"
-                               data-answer-id="{{ answer.id }}"
-                               {% if answer.is_correct %}checked{% endif %}
-                               {% if user != question.author %}disabled title="Только автор вопроса может отметить правильный ответ"{% endif %}>
+            </div>
+        {% empty %}
+            <p class="text-muted" id="no-answers-msg">Пока нет ответов. Будьте первым!</p>
+        {% endfor %}
+    </div>
+
+    <!-- Пагинация -->
+    {% if page_obj.has_other_pages %}
+        <nav aria-label="Page navigation" class="my-4">
+            <ul class="pagination">
+                {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}">Назад</a>
+                    </li>
+                {% endif %}
+                <li class="page-item disabled">
+                    <span class="page-link">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+                </li>
+                {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}">Вперёд</a>
+                    </li>
+                {% endif %}
+            </ul>
+        </nav>
+    {% endif %}
+
+    <hr>
+
+    <!-- Форма добавления ответа -->
+    {% if user.is_authenticated %}
+        <form method="post" class="mb-4">
+            {% csrf_token %}
+            <div class="mb-3">
+                {{ form.text.label_tag }}
+                {{ form.text }}
+                {% if form.text.errors %}
+                    <div class="text-danger small mt-1">{{ form.text.errors }}</div>
+                {% endif %}
+            </div>
+            <button type="submit" class="btn btn-primary">Ответить</button>
+        </form>
+    {% else %}
+        <div class="alert alert-secondary">
+            <a href="{% url 'login' %}?next={{ request.path }}">Войдите</a>, чтобы оставить ответ.
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/centrifuge@5.2.2/dist/centrifuge.js"></script>
+<script>
+    const wsUrl = "{{ centrifugo_ws_url }}";
+    const token = "{{ centrifugo_token }}";
+    const channelName = "{{ centrifugo_channel }}";
+    const currentPage = Number("{{ page_obj.number|default:1 }}");
+
+    const centrifuge = new Centrifuge(wsUrl, { token: token });
+    const sub = centrifuge.newSubscription(channelName);
+
+    sub.on('publication', function (ctx) {
+        const data = ctx.data;
+
+        // Сценарий 3: пользователь НЕ на первой странице -> показываем alert
+        if (currentPage !== 1) {
+            const alertBox = document.getElementById('new-answer-alert');
+            if (alertBox) {
+                alertBox.classList.remove('d-none');
+            }
+            return;
+        }
+
+        // Сценарий 1: ответов не было -> убираем заглушку
+        const noAnswersMsg = document.getElementById('no-answers-msg');
+        if (noAnswersMsg) {
+            noAnswersMsg.remove();
+        }
+
+        // Сценарий 2: пользователь на 1-й странице -> вставляем новый ответ без перезагрузки
+        const answersList = document.getElementById('answers-list');
+        if (!answersList || document.getElementById(`answer-${data.id}`)) {
+            return;
+        }
+
+        const answerHtml = `
+            <div class="card mb-3 border-primary" id="answer-${data.id}">
+                <div class="card-body d-flex">
+                    <div class="d-flex flex-column align-items-center me-3" style="min-width: 80px;">
+                        <img src="${data.avatar_url}" alt="Avatar" width="60" height="60" class="rounded mb-2 object-fit-cover">
+                        <span class="badge bg-light text-dark border fs-6" id="answer-rating-${data.id}">${data.rating}</span>
+                    </div>
+                    <div class="flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong>${data.author}</strong>
+                            <div>
+                                <small class="text-muted me-2">${data.created_at}</small>
+                                <span class="badge bg-primary">Новый</span>
+                            </div>
+                        </div>
+                        <p class="card-text">${data.text}</p>
+                    </div>
+                </div>
+            </div>
+        `;
+        answersList.insertAdjacentHTML('afterbegin', answerHtml);
+    });
+
+    sub.subscribe();
+    centrifuge.connect();
+</script>
+{% endblock %}

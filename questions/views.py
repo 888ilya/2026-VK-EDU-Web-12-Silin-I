@@ -8,6 +8,13 @@ import json
 from django.http import JsonResponse
 from django.core.exceptions import ValidationError
 from .forms import AskForm, AnswerForm, QuestionVoteForm, AnswerVoteForm, CorrectAnswerForm
+from .tasks import send_new_answer_email
+import time
+import jwt
+from django.conf import settings
+from .tasks import send_new_answer_email, publish_new_answer
+from django.http import JsonResponse
+from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
 
 def paginate(objects_list, request, per_page=20):
     paginator = Paginator(objects_list, per_page)
@@ -54,7 +61,8 @@ def question_detail(request, question_id):
         form = AnswerForm(request.POST)
         if form.is_valid():
             answer = form.save(author=request.user, question=question_obj)
-            # Вычисляем страницу, на которую попал новый ответ
+            send_new_answer_email.delay(answer.id)
+            publish_new_answer.delay(answer.id)
             answer_ids = list(answers_qs.values_list('id', flat=True))
             position = answer_ids.index(answer.id)
             page_num = position // per_page + 1
@@ -63,10 +71,22 @@ def question_detail(request, question_id):
     else:
         form = AnswerForm()
 
+    centrifugo_token = jwt.encode(
+        {
+            'sub': str(request.user.id) if request.user.is_authenticated else '',
+            'exp': int(time.time()) + 3600,
+        },
+        settings.CENTRIFUGO_TOKEN_SECRET,
+        algorithm='HS256',
+    )
+
     return render(request, 'questions/question.html', {
         'question': question_obj,
         'page_obj': paginate(answers_qs, request, per_page=per_page),
         'form': form,
+        'centrifugo_ws_url': settings.CENTRIFUGO_WS_URL,
+        'centrifugo_token': centrifugo_token,
+        'centrifugo_channel': f'questions:{question_obj.id}',
     })
 
 def _parse_json_body(request):
@@ -139,3 +159,27 @@ def mark_correct_answer(request):
 
     is_correct = form.save()
     return JsonResponse({'is_correct': is_correct})
+
+def search_questions(request):
+    q = request.GET.get('q', '').strip()
+    if len(q) < 2:
+        return JsonResponse({'results': []})
+
+    vector = SearchVector('title', 'text', config='russian')
+    query = SearchQuery(q, config='russian', search_type='websearch')
+
+    questions = (
+        Question.objects.annotate(search=vector, rank=SearchRank(vector, query))
+        .filter(search=query)
+        .order_by('-rank')[:8]
+    )
+
+    results = [
+        {
+            'id': item.id,
+            'title': item.title,
+            'url': item.get_absolute_url(),
+        }
+        for item in questions
+    ]
+    return JsonResponse({'results': results})
