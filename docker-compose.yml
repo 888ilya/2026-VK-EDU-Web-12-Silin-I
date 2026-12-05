@@ -61,7 +61,8 @@ services:
     command: centrifugo -c /centrifugo/config.json
     ports:
       - "8001:8000"
-      
+
+  
 
 volumes:
   postgres_data:

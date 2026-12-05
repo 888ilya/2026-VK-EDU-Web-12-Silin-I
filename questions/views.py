@@ -13,8 +13,8 @@ import time
 import jwt
 from django.conf import settings
 from .tasks import send_new_answer_email, publish_new_answer
-from django.http import JsonResponse
 from django.contrib.postgres.search import SearchVector, SearchQuery, SearchRank
+from django.views import View
 
 def paginate(objects_list, request, per_page=20):
     paginator = Paginator(objects_list, per_page)
@@ -89,76 +89,75 @@ def question_detail(request, question_id):
         'centrifugo_channel': f'questions:{question_obj.id}',
     })
 
-def _parse_json_body(request):
-    try:
-        return json.loads(request.body)
-    except (json.JSONDecodeError, ValueError):
-        return None
+from django.views import View
 
 
-def vote_question(request):
-    if request.method != 'POST':
-        return JsonResponse({'error': 'Метод не поддерживается'}, status=405)
-    if not request.user.is_authenticated:
-        return JsonResponse({'error': 'Требуется авторизация', 'login_url': reverse('login')}, status=401)
+class BaseJsonPostView(View):
+    http_method_names = ['post']
+    form_class = None
 
-    data = _parse_json_body(request)
-    if data is None:
-        return JsonResponse({'error': 'Некорректный JSON'}, status=400)
+    def dispatch(self, request, *args, **kwargs):
+        if request.method.lower() not in self.http_method_names:
+            return JsonResponse({'error': 'Метод не поддерживается'}, status=405)
+        if not request.user.is_authenticated:
+            return JsonResponse(
+                {'error': 'Требуется авторизация', 'login_url': reverse('login')},
+                status=401,
+            )
+        return super().dispatch(request, *args, **kwargs)
 
-    form = QuestionVoteForm(data)
-    if not form.is_valid():
-        return JsonResponse({'error': 'Невалидные параметры', 'details': form.errors}, status=400)
+    def get_json_data(self, request):
+        try:
+            return json.loads(request.body)
+        except (json.JSONDecodeError, ValueError):
+            return None
 
-    try:
-        new_rating = form.save(user=request.user)
-    except ValidationError as e:
-        return JsonResponse({'error': e.message}, status=400)
+    def post(self, request, *args, **kwargs):
+        data = self.get_json_data(request)
+        if data is None:
+            return JsonResponse({'error': 'Некорректный JSON'}, status=400)
 
-    return JsonResponse({'rating': new_rating})
+        form = self.form_class(data)
+        if not form.is_valid():
+            return JsonResponse(
+                {'error': 'Невалидные параметры', 'details': form.errors},
+                status=400,
+            )
 
+        return self.form_valid(request, form)
 
-def vote_answer(request):
-    if request.method != 'POST':
-        return JsonResponse({'error': 'Метод не поддерживается'}, status=405)
-    if not request.user.is_authenticated:
-        return JsonResponse({'error': 'Требуется авторизация', 'login_url': reverse('login')}, status=401)
-
-    data = _parse_json_body(request)
-    if data is None:
-        return JsonResponse({'error': 'Некорректный JSON'}, status=400)
-
-    form = AnswerVoteForm(data)
-    if not form.is_valid():
-        return JsonResponse({'error': 'Невалидные параметры', 'details': form.errors}, status=400)
-
-    try:
-        new_rating = form.save(user=request.user)
-    except ValidationError as e:
-        return JsonResponse({'error': e.message}, status=400)
-
-    return JsonResponse({'rating': new_rating})
+    def form_valid(self, request, form):
+        raise NotImplementedError
 
 
-def mark_correct_answer(request):
-    if request.method != 'POST':
-        return JsonResponse({'error': 'Метод не поддерживается'}, status=405)
-    if not request.user.is_authenticated:
-        return JsonResponse({'error': 'Требуется авторизация', 'login_url': reverse('login')}, status=401)
+class BaseVoteView(BaseJsonPostView):
+    def form_valid(self, request, form):
+        try:
+            new_rating = form.save(user=request.user)
+        except ValidationError as e:
+            return JsonResponse({'error': e.message}, status=400)
+        return JsonResponse({'rating': new_rating})
 
-    data = _parse_json_body(request)
-    if data is None:
-        return JsonResponse({'error': 'Некорректный JSON'}, status=400)
 
-    form = CorrectAnswerForm(data)
-    if not form.is_valid():
-        return JsonResponse({'error': 'Невалидные параметры', 'details': form.errors}, status=400)
+class VoteQuestionView(BaseVoteView):
+    form_class = QuestionVoteForm
 
-    if form.question.author != request.user:
-        return JsonResponse({'error': 'Только автор вопроса может отметить правильный ответ'}, status=403)
 
-    is_correct = form.save()
-    return JsonResponse({'is_correct': is_correct})
+class VoteAnswerView(BaseVoteView):
+    form_class = AnswerVoteForm
+
+
+class MarkCorrectAnswerView(BaseJsonPostView):
+    form_class = CorrectAnswerForm
+
+    def form_valid(self, request, form):
+        if form.question.author != request.user:
+            return JsonResponse(
+                {'error': 'Только автор вопроса может отметить правильный ответ'},
+                status=403,
+            )
+        is_correct = form.save()
+        return JsonResponse({'is_correct': is_correct})
 
 def search_questions(request):
     q = request.GET.get('q', '').strip()

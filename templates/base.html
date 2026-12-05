@@ -15,10 +15,17 @@
     <header class="navbar navbar-expand-lg navbar-light bg-light mb-4 border-bottom">
         <div class="container">
             <a class="navbar-brand" href="{% url 'index' %}">AskMe</a>
-            <form class="d-flex mx-auto w-50">
-                <input class="form-control me-2" type="search" placeholder="Поиск вопросов..." aria-label="Search">
-                <button class="btn btn-outline-success" type="submit">Найти</button>
-            </form>
+            <div class="position-relative mx-auto w-50">
+                <form class="d-flex" onsubmit="return false;">
+                    <input id="search-input" class="form-control me-2" type="search"
+                           placeholder="Поиск вопросов..." aria-label="Search" autocomplete="off">
+                    <button class="btn btn-outline-success" type="submit">Найти</button>
+                </form>
+                <div id="search-suggestions"
+                     class="list-group position-absolute w-100 shadow d-none"
+                     style="top: 100%; z-index: 1050;">
+                </div>
+            </div>
             <div class="d-flex align-items-center gap-3">
                 {% if user.is_authenticated %}
                     <div class="d-flex align-items-center gap-2">
@@ -97,6 +104,58 @@
     <!-- Локальное подключение скриптов Bootstrap и AJAX -->
     <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
     <script src="{% static 'js/ajax.js' %}"></script>
+    <script>
+        (function () {
+            const input = document.getElementById('search-input');
+            const suggestions = document.getElementById('search-suggestions');
+            if (!input || !suggestions) return;
+
+            let debounceTimer = null;
+
+            input.addEventListener('input', function () {
+                const query = input.value.trim();
+                clearTimeout(debounceTimer);
+
+                if (query.length < 2) {
+                    suggestions.classList.add('d-none');
+                    suggestions.innerHTML = '';
+                    return;
+                }
+
+                debounceTimer = setTimeout(async () => {
+                    try {
+                        const response = await fetch(`/api/search/?q=${encodeURIComponent(query)}`);
+                        const data = await response.json();
+
+                        suggestions.innerHTML = '';
+                        if (!data.results.length) {
+                            const emptyItem = document.createElement('div');
+                            emptyItem.className = 'list-group-item text-muted small';
+                            emptyItem.textContent = 'Ничего не найдено';
+                            suggestions.appendChild(emptyItem);
+                        } else {
+                            data.results.forEach(item => {
+                                const link = document.createElement('a');
+                                link.href = item.url;
+                                link.className = 'list-group-item list-group-item-action';
+                                link.textContent = item.title;
+                                suggestions.appendChild(link);
+                            });
+                        }
+                        suggestions.classList.remove('d-none');
+                    } catch (err) {
+                        console.error('Search error:', err);
+                    }
+                }, 300);
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!input.contains(e.target) && !suggestions.contains(e.target)) {
+                    suggestions.classList.add('d-none');
+                }
+            });
+        })();
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

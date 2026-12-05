@@ -136,12 +136,34 @@
 {% endblock %}
 
 {% block extra_js %}
+<template id="new-answer-template">
+    <div class="card mb-3 border-primary">
+        <div class="card-body d-flex">
+            <div class="d-flex flex-column align-items-center me-3" style="min-width: 80px;">
+                <img alt="Avatar" width="60" height="60" class="rounded mb-2 object-fit-cover js-avatar">
+                <span class="badge bg-light text-dark border fs-6 js-rating"></span>
+            </div>
+            <div class="flex-grow-1">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <strong class="js-author"></strong>
+                    <div>
+                        <small class="text-muted me-2 js-created-at"></small>
+                        <span class="badge bg-primary">Новый</span>
+                    </div>
+                </div>
+                <p class="card-text js-text"></p>
+            </div>
+        </div>
+    </div>
+</template>
+
 <script src="https://unpkg.com/centrifuge@5.2.2/dist/centrifuge.js"></script>
 <script>
-    const wsUrl = "{{ centrifugo_ws_url }}";
-    const token = "{{ centrifugo_token }}";
-    const channelName = "{{ centrifugo_channel }}";
+    const wsUrl = "{{ centrifugo_ws_url|escapejs }}";
+    const token = "{{ centrifugo_token|escapejs }}";
+    const channelName = "{{ centrifugo_channel|escapejs }}";
     const currentPage = Number("{{ page_obj.number|default:1 }}");
+    const defaultAvatarUrl = "{% static 'img/avatar.png' %}";
 
     const centrifuge = new Centrifuge(wsUrl, { token: token });
     const sub = centrifuge.newSubscription(channelName);
@@ -149,7 +171,7 @@
     sub.on('publication', function (ctx) {
         const data = ctx.data;
 
-        // Сценарий 3: пользователь НЕ на первой странице -> показываем alert
+
         if (currentPage !== 1) {
             const alertBox = document.getElementById('new-answer-alert');
             if (alertBox) {
@@ -158,39 +180,39 @@
             return;
         }
 
-        // Сценарий 1: ответов не было -> убираем заглушку
+
         const noAnswersMsg = document.getElementById('no-answers-msg');
         if (noAnswersMsg) {
             noAnswersMsg.remove();
         }
 
-        // Сценарий 2: пользователь на 1-й странице -> вставляем новый ответ без перезагрузки
+
         const answersList = document.getElementById('answers-list');
-        if (!answersList || document.getElementById(`answer-${data.id}`)) {
+        const template = document.getElementById('new-answer-template');
+        if (!answersList || !template || document.getElementById(`answer-${data.id}`)) {
             return;
         }
 
-        const answerHtml = `
-            <div class="card mb-3 border-primary" id="answer-${data.id}">
-                <div class="card-body d-flex">
-                    <div class="d-flex flex-column align-items-center me-3" style="min-width: 80px;">
-                        <img src="${data.avatar_url}" alt="Avatar" width="60" height="60" class="rounded mb-2 object-fit-cover">
-                        <span class="badge bg-light text-dark border fs-6" id="answer-rating-${data.id}">${data.rating}</span>
-                    </div>
-                    <div class="flex-grow-1">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <strong>${data.author}</strong>
-                            <div>
-                                <small class="text-muted me-2">${data.created_at}</small>
-                                <span class="badge bg-primary">Новый</span>
-                            </div>
-                        </div>
-                        <p class="card-text">${data.text}</p>
-                    </div>
-                </div>
-            </div>
-        `;
-        answersList.insertAdjacentHTML('afterbegin', answerHtml);
+        const fragment = template.content.cloneNode(true);
+        const card = fragment.querySelector('.card');
+        card.id = `answer-${data.id}`;
+
+        const avatar = fragment.querySelector('.js-avatar');
+        const safeAvatarUrl =
+            typeof data.avatar_url === 'string' && /^(https?:\/\/|\/)/.test(data.avatar_url)
+                ? data.avatar_url
+                : defaultAvatarUrl;
+        avatar.src = safeAvatarUrl;
+
+        const rating = fragment.querySelector('.js-rating');
+        rating.id = `answer-rating-${data.id}`;
+        rating.textContent = data.rating ?? 0;
+
+        fragment.querySelector('.js-author').textContent = data.author ?? '';
+        fragment.querySelector('.js-created-at').textContent = data.created_at ?? '';
+        fragment.querySelector('.js-text').textContent = data.text ?? '';
+
+        answersList.prepend(fragment);
     });
 
     sub.subscribe();

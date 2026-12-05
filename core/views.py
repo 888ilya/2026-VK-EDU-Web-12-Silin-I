@@ -1,14 +1,3 @@
-from django.shortcuts import render
-
-def login_view(request):
-    return render(request, 'core/login.html')
-
-def signup(request):
-    return render(request, 'core/signup.html')
-
-def profile(request):
-    return render(request, 'core/profile.html')
-
 from django.shortcuts import render, redirect
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
@@ -30,6 +19,9 @@ def get_safe_next_url(request, default='index'):
 
 
 def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('index')
+
     next_url = request.GET.get('next', '')
     if request.method == 'POST':
         form = LoginForm(request.POST, request=request)
@@ -42,6 +34,9 @@ def login_view(request):
 
 
 def signup_view(request):
+    if request.user.is_authenticated:
+        return redirect('index')
+
     if request.method == 'POST':
         form = SignUpForm(request.POST)
         if form.is_valid():
@@ -56,7 +51,6 @@ def signup_view(request):
 @require_POST
 def logout_view(request):
     logout(request)
-    # Возвращаем на текущую страницу (передается в скрытом поле next или из Referer)
     referer = request.META.get('HTTP_REFERER')
     next_url = request.POST.get('next') or referer
     if next_url and url_has_allowed_host_and_scheme(

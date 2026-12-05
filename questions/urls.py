@@ -8,8 +8,8 @@ urlpatterns = [
     path('question/<int:question_id>/', views.question_detail, name='question'),
     path('ask/', views.ask, name='ask'),
 
-    path('api/question/vote/', views.vote_question, name='vote_question'),
-    path('api/answer/vote/', views.vote_answer, name='vote_answer'),
-    path('api/answer/correct/', views.mark_correct_answer, name='mark_correct_answer'),
+    path('api/question/vote/', views.VoteQuestionView.as_view(), name='vote_question'),
+    path('api/answer/vote/', views.VoteAnswerView.as_view(), name='vote_answer'),
+    path('api/answer/correct/', views.MarkCorrectAnswerView.as_view(), name='mark_correct_answer'),
     path('api/search/', views.search_questions, name='search_questions'),
 ]

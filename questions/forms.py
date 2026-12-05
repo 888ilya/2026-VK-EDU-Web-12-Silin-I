@@ -1,6 +1,7 @@
 from django import forms
 from .models import Question, Answer, Tag, QuestionLike, AnswerLike
-
+from django.db.models import Sum
+from django.db import transaction
 
 class AskForm(forms.ModelForm):
     tags = forms.CharField(
@@ -35,6 +36,8 @@ class AskForm(forms.ModelForm):
                 raise forms.ValidationError(f'Тег «{name}» слишком длинный (макс. 50 символов).')
         return unique_tags
 
+
+    @transaction.atomic
     def save(self, author, commit=True):
         question = super().save(commit=False)
         question.author = author
@@ -75,20 +78,24 @@ class QuestionVoteForm(forms.Form):
             raise forms.ValidationError('Вопрос не найден.')
         return question_id
 
+    
+    @transaction.atomic
     def save(self, user):
         value = 1 if self.cleaned_data['vote_type'] == 'like' else -1
         like_obj, created = QuestionLike.objects.get_or_create(
             user=user,
             question=self.question,
-            defaults={'value': value}
+            defaults={'value': value},
         )
         if not created:
-            if like_obj.value == value:
-                raise forms.ValidationError('Вы уже поставили эту оценку.')
-            like_obj.value = value
-            like_obj.save()
+            like_obj.value = 0 if like_obj.value == value else value
+            like_obj.save(update_fields=['value'])
 
-        self.question.rating = sum(self.question.likes.values_list('value', flat=True))
+        self.question.rating = (
+            QuestionLike.objects.filter(question=self.question)
+            .aggregate(total=Sum('value'))['total']
+            or 0
+        )
         self.question.save(update_fields=['rating'])
         return self.question.rating
 
@@ -105,23 +112,26 @@ class AnswerVoteForm(forms.Form):
             raise forms.ValidationError('Ответ не найден.')
         return answer_id
 
+
+    @transaction.atomic
     def save(self, user):
         value = 1 if self.cleaned_data['vote_type'] == 'like' else -1
         like_obj, created = AnswerLike.objects.get_or_create(
             user=user,
             answer=self.answer,
-            defaults={'value': value}
+            defaults={'value': value},
         )
         if not created:
-            if like_obj.value == value:
-                raise forms.ValidationError('Вы уже поставили эту оценку.')
-            like_obj.value = value
-            like_obj.save()
+            like_obj.value = 0 if like_obj.value == value else value
+            like_obj.save(update_fields=['value'])
 
-        self.answer.rating = sum(self.answer.likes.values_list('value', flat=True))
+        self.answer.rating = (
+            AnswerLike.objects.filter(answer=self.answer)
+            .aggregate(total=Sum('value'))['total']
+            or 0
+        )
         self.answer.save(update_fields=['rating'])
         return self.answer.rating
-
 
 class CorrectAnswerForm(forms.Form):
     question_id = forms.IntegerField(min_value=1)
