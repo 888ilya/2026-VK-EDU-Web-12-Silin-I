@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: askme
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  web:
+    build: .
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+    env_file:
+      - .env.docker
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  celery:
+    build: .
+    command: celery -A application worker --loglevel=info
+    env_file:
+      - .env.docker
+    depends_on:
+      - redis
+      - db
+
+  celerybeat:
+    build: .
+    command: celery -A application beat --loglevel=info
+    env_file:
+      - .env.docker
+    depends_on:
+      - redis
+      - db
+
+  maildev:
+    image: maildev/maildev:latest
+    ports:
+      - "1080:1080"  # Веб-интерфейс для просмотра писем
+      - "1025:1025"  # SMTP-порт
+
+  centrifugo:
+    image: centrifugo/centrifugo:v5
+    volumes:
+      - ./centrifugo/config.json:/centrifugo/config.json
+    command: centrifugo -c /centrifugo/config.json
+    ports:
+      - "8001:8000"
+
+  
+
+volumes:
+  postgres_data:
