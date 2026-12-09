@@ -15,5 +15,8 @@ media/
 .env
 .env.docker
 .env.local
+!.env.dokcer.example
 
 media/
+
+staticfiles/

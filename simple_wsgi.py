@@ -31,8 +31,19 @@ def application(environ, start_response):
         ])
         return [body]
 
-    body_bytes = environ["wsgi.input"].read(content_length) if content_length > 0 else b""
-    post_params = parse_qs(body_bytes.decode("utf-8", errors="replace"), keep_blank_values=True)
+    post_params = {}
+    if content_length > 0:
+        content_type = environ.get("CONTENT_TYPE", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/x-www-form-urlencoded":
+            body = b"415 Unsupported Media Type\n"
+            start_response("415 Unsupported Media Type", [
+                ("Content-Type", "text/plain; charset=utf-8"),
+                ("Content-Length", str(len(body))),
+            ])
+            return [body]
+
+        body_bytes = environ["wsgi.input"].read(content_length)
+        post_params = parse_qs(body_bytes.decode("utf-8", errors="replace"), keep_blank_values=True)
 
     lines = [
         f"Method: {method}",
