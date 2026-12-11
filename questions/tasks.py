@@ -71,9 +71,10 @@ def send_new_answer_email(answer_id):
         return
 
     question = answer.question
-    recipient_email = question.author.email
-    if not recipient_email:
+    if answer.author_id == question.author_id:
         return
+    recipient_email = question.author.email
+    
 
     subject = f'Новый ответ на ваш вопрос: {question.title}'
     message = (

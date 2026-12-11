@@ -2,6 +2,7 @@ from django import forms
 from .models import Question, Answer, Tag, QuestionLike, AnswerLike
 from django.db.models import Sum
 from django.db import transaction
+import re
 
 class AskForm(forms.ModelForm):
     tags = forms.CharField(
@@ -34,6 +35,10 @@ class AskForm(forms.ModelForm):
         for name in unique_tags:
             if len(name) > 50:
                 raise forms.ValidationError(f'Тег «{name}» слишком длинный (макс. 50 символов).')
+            if not re.fullmatch(r'[\w\-]+', name):
+                raise forms.ValidationError(
+                    f'Тег «{name}» содержит недопустимые символы. Разрешены только буквы, цифры, дефис и подчёркивание.'
+                )
         return unique_tags
 
 

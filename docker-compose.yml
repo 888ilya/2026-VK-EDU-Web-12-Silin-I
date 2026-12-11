@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
 
   db:
@@ -16,7 +14,7 @@ services:
 
   web:
     build: .
-    command: python manage.py runserver 0.0.0.0:8000
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
     volumes:
       - .:/app
     ports:
@@ -57,7 +55,7 @@ services:
   centrifugo:
     image: centrifugo/centrifugo:v5
     volumes:
-      - ./centrifugo/config.json:/centrifugo/config.json
+      - ./application/centrifugo/config.json:/centrifugo/config.json:ro
     command: centrifugo -c /centrifugo/config.json
     ports:
       - "8001:8000"
